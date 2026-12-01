@@ -69,7 +69,11 @@ function AppInner() {
   const { events, plans, subjects, counselingSessions, scheduleEvents, links, loading, error,
     timetable, homeTimetable, mySchedule, mySubjectIds,
     scopeSchoolIds, schoolLinks,
-    listUsers, saveUser,
+    listUsers, saveUser, setBirthday,
+    terms, addTerm, deleteTerm, birthdays,
+    uploadRubric, rubricUrl,
+    substitutions, loadSubstitutionCandidates, createSubstitutions,
+    respondSubstitution, reassignSubstitution, cancelSubstitution, loadVigilanciaReplacements,
     saveTimetable, listSchoolTeachers, loadTeacherSchedule, saveTeacherSchedule,
     saveLinks,
     addEvent, updateEvent, deleteEvent,
@@ -78,7 +82,7 @@ function AppInner() {
     addScheduleEvent, updateScheduleEvent, deleteScheduleEvent,
     addCounselingSession, deleteCounselingSession, updateCounselingAttendance,
     loadVigilancias, saveVigilancias,
-  } = useStore({ userId, schoolId, schoolSlug, homeSlug, previewSchoolId, schools })
+  } = useStore({ userId, schoolId, schoolSlug, homeSlug, homeSchoolId: profile?.school_id ?? null, previewSchoolId, schools })
 
   // Escuelas visibles (un docente puede dictar en varias): se ve todo lo de todas
   const scopeSchools = schools.filter(s => scopeSchoolIds.includes(s.id))
@@ -186,7 +190,8 @@ function AppInner() {
       onRequestLogin={() => {}}
       timetable={timetable} onSaveTimetable={saveTimetable}
       onListTeachers={listSchoolTeachers} onLoadTeacherSchedule={loadTeacherSchedule} onSaveTeacherSchedule={saveTeacherSchedule}
-      onListUsers={listUsers} onSaveUser={saveUser}
+      onListUsers={listUsers} onSaveUser={saveUser} onSetBirthday={setBirthday}
+      terms={terms} onAddTerm={addTerm} onDeleteTerm={deleteTerm}
       schools={schools} schoolId={schoolId} isSuperAdmin={isSuperAdmin} currentUserId={userId}
     />
   )
@@ -212,11 +217,17 @@ function AppInner() {
         />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <Routes>
-            <Route path="/"           element={<Dashboard events={myEvents} scheduleEvents={mySchedEvts} showVigilancias={features.vigilancias} />} />
-            <Route path="/horario"    element={<HorarioSemanal scheduleEvents={mySchedEvts} timetable={homeTimetable} schedule={mySchedule} schoolSlug={homeSlug ?? schoolSlug} />} />
+            <Route path="/"           element={<Dashboard events={myEvents} scheduleEvents={mySchedEvts} birthdays={birthdays} showVigilancias={features.vigilancias}
+              vigilanciasSlug={homeSlug ?? schoolSlug} onLoadVigReplacements={loadVigilanciaReplacements} />} />
+            <Route path="/horario"    element={<HorarioSemanal scheduleEvents={mySchedEvts} timetable={homeTimetable} schedule={mySchedule} schoolSlug={homeSlug ?? schoolSlug}
+              userId={userId} fullName={fullName} isCoordinator={['director', 'admin', 'super_admin'].includes(role)}
+              substitutions={substitutions} onLoadCandidates={loadSubstitutionCandidates}
+              onCreateSubstitutions={createSubstitutions} onRespondSubstitution={respondSubstitution}
+              onReassignSubstitution={reassignSubstitution} onCancelSubstitution={cancelSubstitution} />} />
             <Route path="/planes"     element={<LessonPlan plans={plans.filter(mine)} subjects={subjects.filter(mine)} onSave={savePlan} schools={scopeSchools.length ? scopeSchools : schools.filter(s => s.id === schoolId)} userId={userId}
               role={role} mySubjectIds={mySubjectIds}
-              showScreenTime={features.screenTime} onLoadScreenUsage={loadScreenUsage} />} />
+              showScreenTime={features.screenTime} onLoadScreenUsage={loadScreenUsage}
+              terms={terms} onUploadRubric={uploadRubric} onRubricUrl={rubricUrl} />} />
             <Route path="/counseling" element={
               features.counseling
                 ? <CollegeCounselor sessions={counselingSessions.filter(mine)} role={role} onAdd={addCounselingSession} onDelete={deleteCounselingSession} onUpdateAttendance={updateCounselingAttendance} />

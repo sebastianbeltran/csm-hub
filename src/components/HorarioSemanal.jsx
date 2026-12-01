@@ -4,6 +4,8 @@ import {
   toMin, slotMinutes, resolveClass, coveredCells, gradeColor, otherSchoolBadge, SCHOOL_ABBR_NAMES,
 } from '../lib/schoolTimetable'
 import { gradeLabel } from '../lib/schoolGrades'
+import { useViglanciasData } from '../lib/vigilancias'
+import { SubstitutionModal, SubstitutionsPanel } from './Reemplazos'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -87,7 +89,12 @@ function getWeekEvents(schedule, scheduleEvents, weekDates) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function HorarioSemanal({ scheduleEvents = [], timetable = null, schedule = null, schoolSlug = null }) {
+export default function HorarioSemanal({
+  scheduleEvents = [], timetable = null, schedule = null, schoolSlug = null,
+  userId = null, fullName = '', isCoordinator = false, substitutions = [],
+  onLoadCandidates, onCreateSubstitutions, onRespondSubstitution, onReassignSubstitution, onCancelSubstitution,
+}) {
+  const vigData  = useViglanciasData(schoolSlug)
   const slots    = timetable?.slots ?? []
   const covered  = coveredCells(slots, schedule)
   const hasSlots = slots.length > 0
@@ -197,10 +204,17 @@ export default function HorarioSemanal({ scheduleEvents = [], timetable = null, 
             className="inline-flex items-center gap-1.5 bg-orange-50 border border-orange-200 text-orange-700 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-orange-100 active:bg-orange-200 transition-colors"
           >
             <Users size={13} />
-            Buscar reemplazo
+            Pedir reemplazo
           </button>
         </div>
       </div>
+
+      {/* Reemplazos: recibidos, enviados y (coordinación) de la escuela */}
+      <SubstitutionsPanel
+        substitutions={substitutions} userId={userId} isCoordinator={isCoordinator}
+        slots={slots} vigData={vigData} onLoadCandidates={onLoadCandidates}
+        onRespond={onRespondSubstitution} onReassign={onReassignSubstitution} onCancel={onCancelSubstitution}
+      />
 
       {/* Sin timbre / sin horario ─────────────────────────────────────────── */}
       {!hasSlots && (
@@ -547,167 +561,13 @@ export default function HorarioSemanal({ scheduleEvents = [], timetable = null, 
           schedule={schedule}
           covered={covered}
           schoolSlug={schoolSlug}
+          fullName={fullName}
+          vigData={vigData}
+          mine={substitutions.filter(r => r.requester_id === userId)}
+          onLoadCandidates={onLoadCandidates}
+          onCreate={onCreateSubstitutions}
         />
       )}
-    </div>
-  )
-}
-
-// ─── Substitution Modal ────────────────────────────────────────────────────────
-
-function SubstitutionModal({ onClose, slots, schedule, covered, schoolSlug }) {
-  const [date,          setDate]          = useState(() => new Date().toISOString().split('T')[0])
-  const [selectedSlots, setSelectedSlots] = useState(new Set())
-  const [searched,      setSearched]      = useState(false)
-
-  const dateDay    = new Date(date + 'T12:00:00').getDay()
-  const dateDayIdx = dateDay >= 1 && dateDay <= 5 ? dateDay - 1 : -1
-
-  // Para reemplazos siempre por hora individual — expandir spans en periodos sueltos
-  const classesForDate = dateDayIdx >= 0
-    ? slots.filter(s => {
-        if (s.type !== 'period') return false
-        if (s.noFri && dateDayIdx === 4) return false
-        if (covered.has(`${dateDayIdx}-${s.id}`)) return false
-        return !!classAt(schedule, dateDayIdx, s.id)
-      })
-    : []
-
-  // Generar lista plana de periodos (1 por hora, expandiendo spans)
-  const flatPeriods = []
-  for (const slot of classesForDate) {
-    const cls  = classAt(schedule, dateDayIdx, slot.id)
-    const span = cls?.span || 1
-    for (let i = 0; i < span; i++) {
-      const s = slots[slots.findIndex(x => x.id === slot.id) + i]
-      if (s) flatPeriods.push({ slot: s, cls, rootSlotId: slot.id })
-    }
-  }
-
-  const toggle = (id) => {
-    setSelectedSlots(prev => {
-      const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
-      return next
-    })
-    setSearched(false)
-  }
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5 max-h-[90vh] overflow-y-auto"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 className="text-base font-bold text-slate-800">Buscar reemplazo</h2>
-            <p className="text-sm text-slate-500 mt-0.5">Selecciona hora por hora las clases a cubrir</p>
-          </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Fecha */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Fecha de ausencia</label>
-          <input
-            type="date"
-            value={date}
-            onChange={e => { setDate(e.target.value); setSelectedSlots(new Set()); setSearched(false) }}
-            className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-500"
-          />
-          {date && dateDayIdx < 0 && (
-            <p className="text-xs text-amber-600 font-medium">Este día no es un día de clase.</p>
-          )}
-        </div>
-
-        {/* Periodos */}
-        {flatPeriods.length > 0 && (
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
-              Horas a cubrir
-            </label>
-            <div className="space-y-1.5">
-              {flatPeriods.map(({ slot, cls }) => {
-                const gs    = gradeColor(cls.grade)
-                const badge = otherSchoolBadge(cls.grade, schoolSlug)
-                const sel   = selectedSlots.has(slot.id)
-                return (
-                  <button
-                    key={slot.id}
-                    onClick={() => toggle(slot.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border text-left transition-all ${
-                      sel ? 'border-green-500 bg-green-50 shadow-sm' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-colors shrink-0 ${sel ? 'border-green-500 bg-green-500' : 'border-slate-300'}`}>
-                      {sel && <span className="text-white text-[8px] font-black leading-none">✓</span>}
-                    </div>
-                    <div className="w-1 h-7 rounded-full shrink-0" style={{ backgroundColor: gs.accent }} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-400">{slot.label}</span>
-                        <span className="text-sm font-semibold text-slate-800 truncate">{cls.label}</span>
-                        {badge && <span className="text-[8px] font-bold px-1 py-px rounded shrink-0" style={{ backgroundColor: gs.light, color: gs.accent }}>{badge}</span>}
-                      </div>
-                      <span className="text-xs text-slate-400">{slot.start} – {slot.end}</span>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {flatPeriods.length === 0 && dateDayIdx >= 0 && (
-          <p className="text-sm text-slate-400 text-center py-4">No tienes clases asignadas ese día.</p>
-        )}
-
-        {selectedSlots.size > 0 && !searched && (
-          <button
-            onClick={() => setSearched(true)}
-            className="w-full bg-green-700 text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-green-800 transition-colors flex items-center justify-center gap-2"
-          >
-            <Users size={14} />
-            Buscar profesores disponibles · {selectedSlots.size} hora{selectedSlots.size > 1 ? 's' : ''}
-          </button>
-        )}
-
-        {searched && (
-          <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Disponibilidad por hora</p>
-            {[...selectedSlots].map(slotId => {
-              const slot = slots.find(s => s.id === slotId)
-              const fp   = flatPeriods.find(p => p.slot.id === slotId)
-              if (!slot || !fp) return null
-              const gs = gradeColor(fp.cls.grade)
-              return (
-                <div key={slotId} className="rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="flex items-center gap-2 px-3 py-2" style={{ backgroundColor: gs.bg }}>
-                    <div className="w-1 h-5 rounded-full" style={{ backgroundColor: gs.accent }} />
-                    <span className="text-xs font-bold" style={{ color: gs.text }}>{slot.label}</span>
-                    <span className="text-sm font-semibold" style={{ color: gs.text }}>{fp.cls.label}</span>
-                    <span className="text-xs ml-auto" style={{ color: gs.accent }}>{slot.start} – {slot.end}</span>
-                  </div>
-                  <div className="px-3 py-2.5 bg-amber-50 border-t border-amber-100">
-                    <p className="text-xs text-amber-700">
-                      Próximamente aparecerán los profesores disponibles una vez se carguen todos los horarios del colegio.
-                    </p>
-                  </div>
-                </div>
-              )
-            })}
-            <button
-              onClick={() => setSearched(false)}
-              className="w-full text-xs text-slate-400 hover:text-slate-600 py-1 transition-colors"
-            >
-              Cambiar selección
-            </button>
-          </div>
-        )}
-      </div>
     </div>
   )
 }

@@ -2,31 +2,27 @@ import { useState, useEffect } from 'react'
 import { format, addDays, isWeekend, isSameDay } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { Eye, Car, Bus, Coffee, Utensils, ChevronLeft, ChevronRight } from 'lucide-react'
-import staticData from '../data/vigilancias.json'
-import { supabase, missingConfig } from '../lib/supabase'
+import { useViglanciasData, DAY_KEYS, findWeekEntry } from '../lib/vigilancias'
 
-const DAY_KEYS = [null, 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', null]
+const DAY_OFFSET = { lunes: 0, martes: 1, miercoles: 2, jueves: 3, viernes: 4 }
 
-function findWeekEntry(list, todayStr) {
-  return list.find(w => w.start <= todayStr && todayStr <= w.end) || null
+// Nombre con reemplazo: "Pedro" + "reemplaza a Juan"
+function Who({ name, sub, className = '' }) {
+  if (!sub) return <>{name || ''}</>
+  return (
+    <span className={className} title={`${sub.substitute_name} reemplaza a ${sub.requester_name}`}>
+      {sub.substitute_name}
+      <span className="block text-[10px] font-medium text-orange-600">reemplaza a {name || sub.requester_name}</span>
+    </span>
+  )
 }
 
-function useViglanciasData() {
-  const [data, setData] = useState(staticData)
-  useEffect(() => {
-    if (missingConfig) return
-    supabase.from('vigilancias_config').select('data').eq('id', 'main').single()
-      .then(({ data: row }) => { if (row?.data) setData(row.data) })
-  }, [])
-  return data
-}
-
-function SpotRow({ label, name }) {
+function SpotRow({ label, name, sub }) {
   return (
     <div className="flex items-baseline justify-between gap-2 py-1.5 border-b border-slate-100/80 last:border-0">
       <span className="text-xs text-slate-500 flex-shrink-0 truncate max-w-[45%]">{label}</span>
-      <span className={`text-xs font-semibold text-right ${name ? 'text-slate-800' : 'text-slate-300'}`}>
-        {name || ''}
+      <span className={`text-xs font-semibold text-right ${sub ? 'text-orange-700' : name ? 'text-slate-800' : 'text-slate-300'}`}>
+        <Who name={name} sub={sub} />
       </span>
     </div>
   )
@@ -39,8 +35,9 @@ function shiftWeekday(date, dir) {
   return d
 }
 
-export default function ViglanciasHoy() {
-  const viglanciasData = useViglanciasData()
+// loadReplacements(from, to) → reemplazos de vigilancia aceptados (se muestran sobre el nombre original)
+export default function ViglanciasHoy({ slug = null, loadReplacements = null }) {
+  const viglanciasData = useViglanciasData(slug)
   const [selected, setSelected] = useState(() => new Date())
   const isToday = isSameDay(selected, new Date())
   const today = selected
@@ -48,6 +45,21 @@ export default function ViglanciasHoy() {
   const dayKey = DAY_KEYS[dow]
   const isWeekday = dayKey !== null
   const todayStr = format(today, 'yyyy-MM-dd')
+  const monday   = addDays(today, dow === 0 ? -6 : 1 - dow)
+  const weekFrom = format(monday, 'yyyy-MM-dd')
+  const weekTo   = format(addDays(monday, 4), 'yyyy-MM-dd')
+
+  const [replacements, setReplacements] = useState([])
+  useEffect(() => {
+    if (!loadReplacements) return
+    let alive = true
+    loadReplacements(weekFrom, weekTo).then(r => { if (alive) setReplacements(r || []) })
+    return () => { alive = false }
+  }, [weekFrom, weekTo]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const subFor = (dateStr, section, spot, slot = '') => replacements.find(r =>
+    r.date === dateStr && r.vig_section === section && (r.vig_spot || '') === (spot || '') && (r.vig_slot || '') === (slot || ''))
+  const dateOfDay = (d) => format(addDays(monday, DAY_OFFSET[d]), 'yyyy-MM-dd')
 
   const dateLabel = format(today, "EEEE d 'de' MMMM", { locale: es })
     .replace(/^\w/, c => c.toUpperCase())
@@ -132,6 +144,7 @@ export default function ViglanciasHoy() {
                     key={i}
                     label={v.spot || v.slot}
                     name={v[dayKey]}
+                    sub={subFor(todayStr, v.section, v.spot, v.slot)}
                   />
                 ))}
               </div>
@@ -145,7 +158,7 @@ export default function ViglanciasHoy() {
                   const label = v.spot || v.slot.replace(/^1:\d+ - \d+:\d+\s*/, '').trim() || v.slot
                   const name = v[dayKey]
                   if (!name && !v.spot && !v.slot) return null
-                  return <SpotRow key={i} label={label || v.slot} name={name} />
+                  return <SpotRow key={i} label={label || v.slot} name={name} sub={subFor(todayStr, v.section, v.spot, v.slot)} />
                 })}
               </div>
             </div>
@@ -164,6 +177,7 @@ export default function ViglanciasHoy() {
                   {(['lunes','martes','miercoles','jueves','viernes']).map((d) => {
                     const name = carrosWeek[d]
                     const isToday = d === dayKey
+                    const sub = subFor(dateOfDay(d), 'CARROS', 'Carros')
                     const shortLabel = { lunes:'Lun', martes:'Mar', miercoles:'Mié', jueves:'Jue', viernes:'Vie' }[d]
                     return (
                       <div
@@ -183,7 +197,7 @@ export default function ViglanciasHoy() {
                         }`}>
                           {name === 'SEMANA DE RECESO' ? 'Receso'
                            : name === 'FESTIVO' ? 'Festivo'
-                           : name || ''}
+                           : <Who name={name} sub={sub} className="text-orange-700" />}
                         </span>
                       </div>
                     )
@@ -201,6 +215,7 @@ export default function ViglanciasHoy() {
                   {(['lunes','martes','miercoles','jueves','viernes']).map((d) => {
                     const name = rutasWeek[d]
                     const isToday = d === dayKey
+                    const sub = subFor(dateOfDay(d), 'RUTAS', 'Rutas')
                     const shortLabel = { lunes:'Lun', martes:'Mar', miercoles:'Mié', jueves:'Jue', viernes:'Vie' }[d]
                     return (
                       <div
@@ -220,7 +235,7 @@ export default function ViglanciasHoy() {
                         }`}>
                           {name === 'SEMANA DE RECESO' ? 'Receso'
                            : name === 'FESTIVO' ? 'Festivo'
-                           : name || ''}
+                           : <Who name={name} sub={sub} className="text-orange-700" />}
                         </span>
                       </div>
                     )

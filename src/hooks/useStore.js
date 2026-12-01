@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { supabase, missingConfig } from '../lib/supabase'
 import seedLinks from '../data/enlaces.json'
 import { timetableId } from '../lib/schoolTimetable'
+import { format, addDays } from 'date-fns'
 
 // IDs en vigilancias_config — incluyen el slug de escuela cuando está disponible
 const linksId       = (slug) => slug ? `enlaces_${slug}` : 'enlaces'
@@ -33,6 +34,8 @@ const normalizePlan = (p) => ({
   actividades:       p.actividades        ?? '',
   observaciones:     p.observaciones      ?? '',
   screenMinutes:     p.screen_minutes     ?? p.screenMinutes     ?? 0,
+  rubricaPath:       p.rubrica_path       ?? p.rubricaPath       ?? null,
+  rubricaName:       p.rubrica_name       ?? p.rubricaName       ?? null,
 })
 
 // PostgREST devuelve SETOF uuid como ['id', ...] o [{ fn: 'id' }, ...] según la versión
@@ -46,7 +49,7 @@ const dedupeLinks = (list) => {
 // schoolId/schoolSlug = escuela que se ADMINISTRA (la principal, o la elegida en "Ver como").
 // homeSlug = escuela principal del perfil (timbre del horario personal).
 // Las vistas personales usan siempre todas las escuelas del usuario (scopeSchoolIds).
-export function useStore({ userId = null, schoolId = null, schoolSlug = null, homeSlug = null, previewSchoolId = null, schools = [] } = {}) {
+export function useStore({ userId = null, schoolId = null, schoolSlug = null, homeSlug = null, homeSchoolId = null, previewSchoolId = null, schools = [] } = {}) {
   const [events,             setEvents]             = useState([])
   const [plans,              setPlans]              = useState([])
   const [subjects,           setSubjects]           = useState([])
@@ -58,6 +61,9 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
   const [homeTimetable,      setHomeTimetable]      = useState(null)   // timbre de la escuela principal (mi horario)
   const [mySchedule,         setMySchedule]         = useState(null)   // horario del usuario
   const [mySubjectIds,       setMySubjectIds]       = useState([])     // materias asignadas (teacher_subjects)
+  const [terms,              setTerms]              = useState([])     // trimestres (academic_terms) de las escuelas visibles
+  const [birthdays,          setBirthdays]          = useState([])     // [{ user_id, full_name, birthday }]
+  const [substitutions,      setSubstitutions]      = useState([])     // solicitudes de reemplazo visibles
   const [loading,           setLoading]            = useState(true)
   const [error,              setError]              = useState(null)
 
@@ -81,7 +87,7 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
       const scopeSlugs = scope.map(id => schools.find(sc => sc.id === id)?.slug).filter(Boolean)
       const linkIds    = [...new Set([...scopeSlugs, schoolSlug].filter(Boolean))].map(linksId)
 
-      const [evtsRes, plnsRes, subsRes, counselRes, linksRes, schedEvtsRes, ttRes, mySchedRes, mySubsRes, homeTtRes] = await Promise.all([
+      const [evtsRes, plnsRes, subsRes, counselRes, linksRes, schedEvtsRes, ttRes, mySchedRes, mySubsRes, homeTtRes, termsRes, bdayRes, subReqRes] = await Promise.all([
         supabase.from('events').select('*').order('date', { ascending: true }),
         supabase.from('plans').select('*'),
         supabase.from('subjects').select('*').order('grade').order('created_at'),
@@ -98,6 +104,11 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
         homeSlug && homeSlug !== schoolSlug
           ? supabase.from('vigilancias_config').select('data').eq('id', timetableId(homeSlug)).maybeSingle()
           : Promise.resolve({ data: null, error: null, same: true }),
+        supabase.from('academic_terms').select('*').order('start_date'),
+        supabase.rpc('school_birthdays'),
+        supabase.from('substitution_requests').select('*')
+          .gte('date', format(addDays(new Date(), -30), 'yyyy-MM-dd'))
+          .order('date').order('time_start'),
       ])
       if (evtsRes.error)   throw evtsRes.error
       if (plnsRes.error)   throw plnsRes.error
@@ -115,6 +126,9 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
       setHomeTimetable(homeTtRes.same ? tt : (!homeTtRes.error && Array.isArray(homeTtRes.data?.data?.slots) ? homeTtRes.data.data : null))
       setMySchedule(!mySchedRes.error ? (mySchedRes.data?.schedule ?? null) : null)
       setMySubjectIds(!mySubsRes.error ? (mySubsRes.data ?? []).map(r => r.subject_id) : [])
+      setTerms(!termsRes.error ? (termsRes.data ?? []).filter(inSchool) : [])
+      setBirthdays(!bdayRes.error ? (bdayRes.data ?? []) : [])
+      setSubstitutions(!subReqRes.error ? (subReqRes.data ?? []) : [])
       if (!counselRes.error) setCounselingSessions((counselRes.data ?? []).filter(inSchool).map(normalizeCounseling))
       if (!linksRes.error) {
         const bySlug = {}
@@ -191,6 +205,8 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
       actividades:        plan.actividades       ?? '',
       observaciones:      plan.observaciones     ?? '',
       screen_minutes:     Math.max(0, Math.round(Number(plan.screenMinutes) || 0)),
+      rubrica_path:       plan.rubricaPath ?? null,
+      rubrica_name:       plan.rubricaName ?? null,
       saved_at:           new Date().toISOString(),
     }
     const existing = plans.find(p =>
@@ -210,6 +226,107 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
     if (!planSchoolId) return []
     const { data, error } = await supabase.rpc('get_screen_usage', { p_school: planSchoolId, p_grade: grade, p_week: weekStart })
     return error ? null : (data ?? [])
+  }
+
+  // ── Rúbricas (Storage: rubricas/<escuela>/<docente>/<archivo>) ───────────────
+  const uploadRubric = async (file, subjectId) => {
+    const planSchool = subjects.find(s => s.id === subjectId)?.school_id ?? schoolId
+    if (!planSchool || !userId) return { error: 'Falta la escuela de la materia' }
+    const clean = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_')
+    const path  = `${planSchool}/${userId}/${Date.now()}_${clean}`
+    const { error } = await supabase.storage.from('rubricas').upload(path, file, { upsert: false, contentType: file.type || undefined })
+    if (error) return { error: error.message || 'No se pudo subir el archivo' }
+    return { path, name: file.name }
+  }
+
+  const rubricUrl = async (path) => {
+    if (!path) return null
+    const { data, error } = await supabase.storage.from('rubricas').createSignedUrl(path, 60 * 10)
+    return error ? null : data?.signedUrl ?? null
+  }
+
+  // ── Trimestres ──────────────────────────────────────────────────────────────
+  const addTerm = async ({ name, startDate }) => {
+    if (!schoolId) return 'Elige una escuela'
+    const { data, error } = await supabase.from('academic_terms')
+      .insert({ school_id: schoolId, name, start_date: startDate }).select().single()
+    if (error) return error.code === '23505' ? 'Ya hay un trimestre que empieza ese día' : (error.message || 'Error al guardar')
+    setTerms(prev => [...prev, data].sort((a, b) => a.start_date.localeCompare(b.start_date)))
+    return true
+  }
+
+  const deleteTerm = async (id) => {
+    const { error } = await supabase.from('academic_terms').delete().eq('id', id)
+    if (!error) setTerms(prev => prev.filter(t => t.id !== id))
+    return !error
+  }
+
+  // ── Cumpleaños (solo admin) ─────────────────────────────────────────────────
+  const setBirthday = async (userIdToSet, birthday) => {
+    const { error } = await supabase.rpc('admin_set_birthday', { p_user: userIdToSet, p_birthday: birthday || null })
+    if (error) return error.message || 'Error al guardar el cumpleaños'
+    const { data } = await supabase.rpc('school_birthdays')
+    if (data) setBirthdays(data)
+    return true
+  }
+
+  // ── Reemplazos ──────────────────────────────────────────────────────────────
+  const reloadSubstitutions = useCallback(async () => {
+    if (missingConfig || !userId) return
+    const { data, error } = await supabase.from('substitution_requests').select('*')
+      .gte('date', format(addDays(new Date(), -30), 'yyyy-MM-dd'))
+      .order('date').order('time_start')
+    if (!error) setSubstitutions(data ?? [])
+  }, [userId])
+
+  // Tiempo real: aceptar/rechazar se ve sin recargar
+  useEffect(() => {
+    if (missingConfig || !userId) return
+    const channel = supabase
+      .channel(`substitutions-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'substitution_requests' }, () => reloadSubstitutions())
+      .subscribe()
+    return () => { supabase.removeChannel(channel) }
+  }, [userId, reloadSubstitutions])
+
+  // Compañeros que comparten escuela, con su horario del día (0 = lunes)
+  const loadSubstitutionCandidates = async (dayIdx) => {
+    const { data, error } = await supabase.rpc('substitution_candidates', { p_day: dayIdx })
+    return error ? [] : (data ?? [])
+  }
+
+  // items: [{ kind, label, slotId, course, timeStart, timeEnd, vigSection, vigSpot, vigSlot, substituteId }]
+  // Las solicitudes quedan en la escuela principal de quien pide (su coordinación las ve)
+  const schoolIdForRequests = () => homeSchoolId ?? memberSchoolIds[0] ?? schoolId
+
+  const createSubstitutions = async (date, items, note = '') => {
+    const homeSchool = schoolIdForRequests()
+    const rows = items.map(it => ({
+      school_id: homeSchool, requester_id: userId, substitute_id: it.substituteId,
+      date, kind: it.kind, label: it.label, slot_id: it.slotId ?? null, course: it.course ?? null,
+      time_start: it.timeStart ?? null, time_end: it.timeEnd ?? null,
+      vig_section: it.vigSection ?? null, vig_spot: it.vigSpot ?? null, vig_slot: it.vigSlot ?? null,
+      note: note || null,
+    }))
+    const { error } = await supabase.from('substitution_requests').insert(rows)
+    if (error) return error.message || 'No se pudo enviar'
+    await reloadSubstitutions()
+    return true
+  }
+
+  const updateSubstitution = async (id, fields) => {
+    const { error } = await supabase.from('substitution_requests').update(fields).eq('id', id)
+    if (error) return error.message || 'No se pudo actualizar'
+    await reloadSubstitutions()
+    return true
+  }
+  const respondSubstitution  = (id, accept) => updateSubstitution(id, { status: accept ? 'aceptada' : 'rechazada' })
+  const reassignSubstitution = (id, substituteId) => updateSubstitution(id, { substitute_id: substituteId })
+  const cancelSubstitution   = (id) => updateSubstitution(id, { status: 'cancelada' })
+
+  const loadVigilanciaReplacements = async (from, to) => {
+    const { data, error } = await supabase.rpc('vigilancia_replacements', { p_from: from, p_to: to })
+    return error ? [] : (data ?? [])
   }
 
   const addSubject = async (subject) => {
@@ -336,7 +453,7 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
   // y los pendientes (recién registrados, sin escuela). Cada uno con sus materias y escuelas.
   const listUsers = async () => {
     const { data, error } = await supabase.from('profiles')
-      .select('id, full_name, email, role, school_id, active, last_login, created_at')
+      .select('id, full_name, email, role, school_id, active, last_login, created_at, birthday')
       .order('full_name')
     if (error) return { users: [], error: error.message }
     const all = data ?? []
@@ -377,7 +494,12 @@ export function useStore({ userId = null, schoolId = null, schoolSlug = null, ho
     events, plans, subjects, counselingSessions, scheduleEvents, links, loading, error,
     timetable, homeTimetable, mySchedule, mySubjectIds,
     scopeSchoolIds, memberSchoolIds, schoolLinks,
-    listUsers, saveUser,
+    listUsers, saveUser, setBirthday,
+    terms, addTerm, deleteTerm,
+    birthdays,
+    uploadRubric, rubricUrl,
+    substitutions, loadSubstitutionCandidates, createSubstitutions,
+    respondSubstitution, reassignSubstitution, cancelSubstitution, loadVigilanciaReplacements,
     saveTimetable, listSchoolTeachers, loadTeacherSchedule, saveTeacherSchedule,
     saveLinks,
     addEvent, updateEvent, deleteEvent,

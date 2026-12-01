@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from 'react'
-import { Plus, Trash2, Calendar, BookOpen, Pencil, X, Eye, Upload, CheckCircle, AlertCircle, LogIn, ShieldAlert, Link2, ArrowUp, ArrowDown, ExternalLink, CalendarClock, Bell, Users } from 'lucide-react'
+import { Plus, Trash2, Calendar, BookOpen, Pencil, X, Eye, Upload, CheckCircle, AlertCircle, LogIn, ShieldAlert, Link2, ArrowUp, ArrowDown, ExternalLink, CalendarClock, CalendarRange, Bell, Users } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { CATEGORY_STYLES } from '../data/constants'
@@ -9,6 +9,7 @@ import { getSchoolGrades, gradeLabel } from '../lib/schoolGrades'
 import seedLinks from '../data/enlaces.json'
 import TimetableAdmin from './TimetableAdmin'
 import UsersAdmin from './UsersAdmin'
+import TermsAdmin from './TermsAdmin'
 
 const PRIORITIES = [
   { value: 'high',   label: 'Alta'  },
@@ -17,28 +18,11 @@ const PRIORITIES = [
 ]
 const emptyEvent = { title: '', description: '', date: '', category: 'academico', priority: 'medium' }
 
-export default function AdminPanel({ events, subjects, onAddEvent, onUpdateEvent, onDeleteEvent, onAddSubject, onDeleteSubject, scheduleEvents, onAddScheduleEvent, onUpdateScheduleEvent, onDeleteScheduleEvent, onSaveVigilancias, onLoadVigilancias, links, onSaveLinks, showVigilancias = true, schoolSlug, role, onRequestLogin, timetable, onSaveTimetable, onListTeachers, onLoadTeacherSchedule, onSaveTeacherSchedule, onListUsers, onSaveUser, schools, schoolId, isSuperAdmin, currentUserId }) {
+export default function AdminPanel(props) {
+  const { role, onRequestLogin } = props
   if (!role) return <LoginRequired onRequestLogin={onRequestLogin} />
   if (!['admin', 'super_admin', 'director'].includes(role)) return <AccessDenied />
-
-  return (
-    <AdminContent
-      events={events} subjects={subjects}
-      onAddEvent={onAddEvent} onUpdateEvent={onUpdateEvent} onDeleteEvent={onDeleteEvent}
-      onAddSubject={onAddSubject} onDeleteSubject={onDeleteSubject}
-      scheduleEvents={scheduleEvents}
-      onAddScheduleEvent={onAddScheduleEvent} onUpdateScheduleEvent={onUpdateScheduleEvent} onDeleteScheduleEvent={onDeleteScheduleEvent}
-      onSaveVigilancias={onSaveVigilancias} onLoadVigilancias={onLoadVigilancias}
-      links={links} onSaveLinks={onSaveLinks}
-      showVigilancias={showVigilancias}
-      schoolSlug={schoolSlug}
-      role={role}
-      timetable={timetable} onSaveTimetable={onSaveTimetable}
-      onListTeachers={onListTeachers} onLoadTeacherSchedule={onLoadTeacherSchedule} onSaveTeacherSchedule={onSaveTeacherSchedule}
-      onListUsers={onListUsers} onSaveUser={onSaveUser}
-      schools={schools} schoolId={schoolId} isSuperAdmin={isSuperAdmin} currentUserId={currentUserId}
-    />
-  )
+  return <AdminContent {...props} />
 }
 
 /* ─── Auth gates ─────────────────────────────────────── */
@@ -75,7 +59,7 @@ function AccessDenied() {
 }
 
 /* ─── Admin Content ──────────────────────────────────── */
-function AdminContent({ events, subjects, onAddEvent, onUpdateEvent, onDeleteEvent, onAddSubject, onDeleteSubject, scheduleEvents, onAddScheduleEvent, onUpdateScheduleEvent, onDeleteScheduleEvent, onSaveVigilancias, onLoadVigilancias, links, onSaveLinks, showVigilancias, schoolSlug, role, timetable, onSaveTimetable, onListTeachers, onLoadTeacherSchedule, onSaveTeacherSchedule, onListUsers, onSaveUser, schools, schoolId, isSuperAdmin, currentUserId }) {
+function AdminContent({ events, subjects, onAddEvent, onUpdateEvent, onDeleteEvent, onAddSubject, onDeleteSubject, scheduleEvents, onAddScheduleEvent, onUpdateScheduleEvent, onDeleteScheduleEvent, onSaveVigilancias, onLoadVigilancias, links, onSaveLinks, showVigilancias, schoolSlug, role, timetable, onSaveTimetable, onListTeachers, onLoadTeacherSchedule, onSaveTeacherSchedule, onListUsers, onSaveUser, onSetBirthday, terms, onAddTerm, onDeleteTerm, schools, schoolId, isSuperAdmin, currentUserId }) {
   const isDirector = role === 'director'
   const [selectedTab, setTab] = useState(isDirector ? 'horario' : 'events')
   const tab = selectedTab === 'vigilancias' && !showVigilancias ? 'events' : selectedTab
@@ -87,6 +71,7 @@ function AdminContent({ events, subjects, onAddEvent, onUpdateEvent, onDeleteEve
         <TabBtn active={tab === 'horario'}     onClick={() => setTab('horario')}     icon={<CalendarClock size={14} />} label="Horario"     />
         {!isDirector && <TabBtn active={tab === 'timbre'} onClick={() => setTab('timbre')} icon={<Bell size={14} />} label="Timbre y horarios" />}
         {!isDirector && <TabBtn active={tab === 'usuarios'} onClick={() => setTab('usuarios')} icon={<Users size={14} />}  label="Usuarios"    />}
+        {!isDirector && <TabBtn active={tab === 'trimestres'} onClick={() => setTab('trimestres')} icon={<CalendarRange size={14} />} label="Trimestres" />}
         {!isDirector && <TabBtn active={tab === 'subjects'} onClick={() => setTab('subjects')} icon={<BookOpen size={14} />}     label="Materias"    />}
         {!isDirector && showVigilancias && <TabBtn active={tab === 'vigilancias'} onClick={() => setTab('vigilancias')} icon={<Eye size={14} />} label="Vigilancias" />}
         {!isDirector && <TabBtn active={tab === 'enlaces'}  onClick={() => setTab('enlaces')}  icon={<Link2 size={14} />}        label="Enlaces"     />}
@@ -100,9 +85,13 @@ function AdminContent({ events, subjects, onAddEvent, onUpdateEvent, onDeleteEve
           onListTeachers={onListTeachers} onLoadTeacherSchedule={onLoadTeacherSchedule} onSaveTeacherSchedule={onSaveTeacherSchedule} />
       )}
       {tab === 'usuarios'    && (
-        <UsersAdmin onListUsers={onListUsers} onSaveUser={onSaveUser} subjects={subjects}
+        <UsersAdmin onListUsers={onListUsers} onSaveUser={onSaveUser} onSetBirthday={onSetBirthday} subjects={subjects}
           schools={schools ?? []} schoolId={schoolId} schoolSlug={schoolSlug}
           isSuperAdmin={isSuperAdmin} currentUserId={currentUserId} />
+      )}
+      {tab === 'trimestres'  && (
+        <TermsAdmin terms={(terms ?? []).filter(t => t.school_id === schoolId)} onAdd={onAddTerm} onDelete={onDeleteTerm}
+          schoolName={(schools ?? []).find(s => s.id === schoolId)?.name} />
       )}
       {tab === 'subjects'    && <SubjectsTab schoolSlug={schoolSlug} subjects={subjects} onAdd={onAddSubject} onDelete={onDeleteSubject} />}
       {tab === 'vigilancias' && <ViglanciasTab onSave={onSaveVigilancias} onLoad={onLoadVigilancias} />}
@@ -173,7 +162,7 @@ function EventsTab({ events, onAdd, onUpdate, onDelete }) {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Categoría">
                 <select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} className={inp}>
-                  {Object.entries(CATEGORY_STYLES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                  {Object.entries(CATEGORY_STYLES).filter(([, v]) => !v.auto).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </select>
               </Field>
               <Field label="Prioridad">

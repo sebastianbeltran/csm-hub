@@ -205,6 +205,34 @@ límite de pantallas (EC/Primary) y notificaciones en la app. Todo en `develop`;
 
 ---
 
+## 🟡 PEDIDOS DE LA REUNIÓN — 25 NOV 2026 (código listo, falta correr el SQL y probar)
+
+SQL: `supabase-migrations/2026-11-24_reunion_cumples_trimestres_reemplazos.sql` (correr TODO de una vez; deben salir 5 columnas en true).
+⚠️ Hasta correrlo, guardar planes falla (columnas `rubrica_path` / `rubrica_name` nuevas).
+
+- **Cumpleaños**: `profiles.birthday` (año 2000, solo día/mes). Lo carga SOLO el admin en Usuarios (RPC `admin_set_birthday`;
+  el trigger impide que el docente lo cambie). Dashboard: evento automático "🎂 Cumpleaños de …" (categoría `cumpleanos`,
+  no se puede elegir al crear eventos); en "Próximas fechas" solo los de los próximos 30 días. RPC `school_birthdays()`.
+- **Trimestres**: tabla `academic_terms` (inicio de cada trimestre por escuela; termina cuando empieza el siguiente).
+  Admin → pestaña "Trimestres" → "Iniciar trimestre". El Plan Semanal muestra "Semana N · Trimestre X" desde 1. Los planes viejos no se borran.
+- **Rúbrica obligatoria**: si la evaluación es Sumativa hay que subir archivo (PDF/Word/imagen, máx. 10 MB) o no deja guardar
+  (botón deshabilitado + trigger `trg_require_rubric`). Bucket privado `rubricas/<escuela>/<docente>/…`, enlace temporal de 10 min.
+- **Descargas del Plan**: solo director/admin/super_admin. Dos opciones: (1) esta materia, semana actual + 15 días;
+  (2) consolidado del trimestre actual del grado (todas las materias). Sin trimestre definido → todas las semanas.
+- **Reemplazos**: tabla `substitution_requests` (una fila por hora o vigilancia). "Pedir reemplazo" en ¿Cómo va mi horario?:
+  fecha → clases + vigilancias del día (por nombre en el Excel) → docentes libres (RPC `substitution_candidates`, usa los
+  horarios cargados) → enviar. El invitado acepta/rechaza en el panel "Reemplazos" (y le llega aviso en la campanita).
+  Si rechaza, quien pidió ve "Elegir a otro". Coordinación (director/admin) ve todas las de su escuela y recibe aviso al aceptarse.
+  Vigilancias del día muestran "X · reemplaza a Y" (RPC `vigilancia_replacements`).
+- Vigilancias del día ahora leen `main_<slug>` (lo que sube el admin) y si no existe, `main`.
+
+Pendiente de esto:
+- [ ] Correr el SQL en staging y probar con 2 usuarios (pedir → aceptar/rechazar → elegir a otro).
+- [ ] Las vigilancias se cruzan por NOMBRE: el nombre del perfil debe contener las palabras del Excel ("Sebastián Beltrán").
+- [ ] Docentes sin horario cargado aparecen como "Sin horario cargado (confirmar)".
+
+---
+
 ## ✅ PROGRESO — SESIÓN 24 NOV 2026 (desde el Mac)
 
 **Resumen:** tareas 1, 2 y 3 de "Próxima sesión" (no requieren usuarios reales). En `develop`, sin commit aún.

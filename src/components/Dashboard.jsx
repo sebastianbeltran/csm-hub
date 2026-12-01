@@ -65,7 +65,30 @@ function normalizeScheduleEvents(scheduleEvents) {
   }))
 }
 
-export default function Dashboard({ events, scheduleEvents = [], showVigilancias = true }) {
+// Cumpleaños (día y mes) → eventos automáticos en los años indicados. 29 feb → 28 feb si el año no es bisiesto.
+function birthdayEvents(birthdays, years) {
+  const out = []
+  for (const b of birthdays || []) {
+    if (!b.birthday) continue
+    const [, mm, dd] = b.birthday.split('-').map(Number)
+    for (const y of years) {
+      const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+      const day  = mm === 2 && dd === 29 && !leap ? 28 : dd
+      out.push({
+        id:          `bday-${b.user_id}-${y}`,
+        title:       `🎂 Cumpleaños de ${b.full_name || 'un compañero'}`,
+        date:        `${y}-${String(mm).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        description: '¡No olvides saludar!',
+        category:    'cumpleanos',
+        priority:    'low',
+        _isBirthday: true,
+      })
+    }
+  }
+  return out
+}
+
+export default function Dashboard({ events, scheduleEvents = [], birthdays = [], showVigilancias = true, vigilanciasSlug = null, onLoadVigReplacements = null }) {
   const [view, setView] = useState('week')
   const [focusDate, setFocusDate] = useState(new Date())
   const [modalEvent, setModalEvent] = useState(null)
@@ -93,10 +116,18 @@ export default function Dashboard({ events, scheduleEvents = [], showVigilancias
         })()
       : format(focusDate, "MMMM yyyy", { locale: es }).replace(/^\w/, c => c.toUpperCase())
 
-  const allEvents = [...events, ...normalizeScheduleEvents(scheduleEvents)]
+  const fy = focusDate.getFullYear()
+  const allEvents = [...events, ...normalizeScheduleEvents(scheduleEvents), ...birthdayEvents(birthdays, [fy - 1, fy, fy + 1])]
 
-  const upcoming = allEvents
-    .filter(e => { try { return differenceInDays(parseISO(e.date), startOfToday()) >= 0 } catch { return false } })
+  // Próximas fechas: los cumpleaños solo de los próximos 30 días
+  const ty = new Date().getFullYear()
+  const upcoming = [...events, ...normalizeScheduleEvents(scheduleEvents), ...birthdayEvents(birthdays, [ty, ty + 1])]
+    .filter(e => {
+      try {
+        const d = differenceInDays(parseISO(e.date), startOfToday())
+        return d >= 0 && (!e._isBirthday || d <= 30)
+      } catch { return false }
+    })
     .sort((a, b) => new Date(a.date) - new Date(b.date) || (a.time_start || '').localeCompare(b.time_start || ''))
 
   const todayEvents = eventsForDay(allEvents, new Date())
@@ -240,7 +271,7 @@ export default function Dashboard({ events, scheduleEvents = [], showVigilancias
       </div>
 
       {/* Vigilancias del día (solo High School) */}
-      {showVigilancias && <ViglanciasHoy />}
+      {showVigilancias && <ViglanciasHoy slug={vigilanciasSlug} loadReplacements={onLoadVigReplacements} />}
 
       {/* Modal */}
       {modalEvent && (

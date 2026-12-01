@@ -1,9 +1,14 @@
 import { useState, useEffect } from 'react'
 import { format, addWeeks, startOfWeek, addDays, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { ChevronLeft, ChevronRight, Save, Download, ChevronDown, ChevronUp, CheckCircle, Layers, Tablet, Lock, Info } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Save, Download, ChevronDown, ChevronUp, CheckCircle, Layers, Tablet, Lock, Info, Paperclip, FileText, X } from 'lucide-react'
 import { SCREEN_LIMIT_MIN, hasFeature } from '../lib/schoolFeatures'
 import { getSchoolGrades, gradeLabel, GRADES_BY_SCHOOL } from '../lib/schoolGrades'
+import { termForDate, termWeekNumber, weekInTerm } from '../lib/terms'
+
+// Solo coordinación descarga PDF
+const CAN_DOWNLOAD = ['director', 'admin', 'super_admin']
+const RUBRIC_ACCEPT = '.pdf,.doc,.docx,.png,.jpg,.jpeg'
 
 
 const COMP_TRANSVERSALES = [
@@ -19,6 +24,7 @@ const emptyForm = {
   actividades: '', evaluacion: [], diferenciacion: '',
   diversidad: '', compTransversales: [], compArea: '',
   conexionProyecto: '', observaciones: '', screenMinutes: 0,
+  rubricaPath: null, rubricaName: null,
 }
 
 // 90 → '1 h 30 min' · 600 → '10 h'
@@ -40,7 +46,8 @@ const weekLabel = (mondayStr) => {
 const toggleArr = (arr, item) =>
   arr.includes(item) ? arr.filter(i => i !== item) : [...arr, item]
 
-const exportToPDF = (filteredPlans, title, subtitle, subjectsList, groupBySubject = false, schoolName = '') => {
+// weekTitle(ws) → encabezado de cada semana (p. ej. "Semana 3 · 8 – 12 sep")
+const exportToPDF = (filteredPlans, title, subtitle, subjectsList, groupBySubject = false, schoolName = '', weekTitle = null) => {
   const withContent = [...filteredPlans].filter(p => p.actividades)
   const sorted = withContent.sort((a, b) =>
     groupBySubject
@@ -100,7 +107,7 @@ const exportToPDF = (filteredPlans, title, subtitle, subjectsList, groupBySubjec
     return `
     <div class="week">
       <div class="week-header">
-        <span>Semana · ${wLabel(p.week_start || p.weekStart)}</span>
+        <span>${weekTitle ? esc(weekTitle(p.week_start || p.weekStart)) + ' · ' : 'Semana · '}${wLabel(p.week_start || p.weekStart)}</span>
         ${showSub ? `<span class="sub-info">${esc(subLabel)}</span>` : ''}
       </div>
       <div class="week-body">
@@ -112,6 +119,7 @@ const exportToPDF = (filteredPlans, title, subtitle, subjectsList, groupBySubjec
         ${field('Competencias del Área', esc(p.comp_area || p.compArea), true)}
         ${field('Conexión con el Proyecto', esc(p.conexion_proyecto || p.conexionProyecto), true)}
         ${field('Observaciones', esc(p.observaciones), true)}
+        ${(p.rubrica_name || p.rubricaName) ? field('Rúbrica', esc(p.rubrica_name || p.rubricaName)) : ''}
       </div>
     </div>`
   }
@@ -169,7 +177,7 @@ const exportToPDF = (filteredPlans, title, subtitle, subjectsList, groupBySubjec
 }
 
 // schools = escuelas visibles del usuario, en orden (un docente puede dictar en varias)
-export default function LessonPlan({ plans, subjects, onSave, schools = [], userId, role, mySubjectIds = [], showScreenTime: screenTimeEnabled = false, onLoadScreenUsage }) {
+export default function LessonPlan({ plans, subjects, onSave, schools = [], userId, role, mySubjectIds = [], showScreenTime: screenTimeEnabled = false, onLoadScreenUsage, terms = [], onUploadRubric, onRubricUrl }) {
   // Materias asignadas por el admin (teacher_subjects). Un docente ve solo esas; los demás roles
   // ven todas si no tienen asignaciones. "Ver todas" es para casos excepcionales (reemplazos).
   const [showAll, setShowAll] = useState(false)
@@ -202,6 +210,37 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
   const schoolName   = planSchool?.name ?? ''
   const showScreenTime = screenTimeEnabled && !!planSchool && hasFeature(planSchool.slug, 'screenTime')
 
+  // Trimestre: la semana se numera desde el inicio del trimestre de la escuela del plan
+  const fridayOf   = (ws) => format(addDays(parseISO(ws), 4), 'yyyy-MM-dd')
+  const weekTerm   = termForDate(terms, planSchool?.id, fridayOf(weekStart))
+  const weekNumber = termWeekNumber(weekTerm, weekStart)
+  const todayStr   = format(new Date(), 'yyyy-MM-dd')
+  const currentTerm = termForDate(terms, planSchool?.id, todayStr)
+  const weekTitleFor = (ws) => {
+    const t = termForDate(terms, planSchool?.id, fridayOf(ws))
+    const n = termWeekNumber(t, ws)
+    return n ? `Semana ${n}` : 'Semana'
+  }
+
+  // Rúbrica (obligatoria si la evaluación es sumativa)
+  const isSumativa    = form.evaluacion.includes('Sumativa')
+  const missingRubric = isSumativa && !form.rubricaPath
+  const [uploading,   setUploading]   = useState(false)
+  const [uploadError, setUploadError] = useState(null)
+  const handleRubricFile = async (file) => {
+    if (!file || !onUploadRubric) return
+    if (file.size > 10 * 1024 * 1024) { setUploadError('El archivo pesa más de 10 MB'); return }
+    setUploading(true); setUploadError(null)
+    const res = await onUploadRubric(file, subjectId)
+    setUploading(false)
+    if (res.error) { setUploadError(res.error); return }
+    setForm(p => ({ ...p, rubricaPath: res.path, rubricaName: res.name }))
+  }
+  const openRubric = async (path) => {
+    const url = await onRubricUrl?.(path)
+    if (url) window.open(url, '_blank', 'noopener')
+  }
+
   const refreshScreenUsage = () => {
     if (!showScreenTime || !onLoadScreenUsage) return
     onLoadScreenUsage(grade, weekStart, planSchool?.id).then(setScreenUsage)
@@ -213,9 +252,6 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
   const otherMinutes  = otherScreen.reduce((sum, u) => sum + (u.minutes || 0), 0)
   const screenLeft    = Math.max(0, SCREEN_LIMIT_MIN - otherMinutes)
   const screenOver    = showScreenTime && form.screenMinutes > screenLeft
-
-  // Propio o sin dueño (planes migrados del Excel)
-  const isMine = (p) => !p.teacher_id || p.teacher_id === userId
 
   // Plan de una materia/semana: primero el propio; si no hay, uno sin dueño (datos migrados)
   const findPlan = (sid, ws) => {
@@ -246,14 +282,17 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
       conexionProyecto:  existing.conexionProyecto  || '',
       observaciones:     existing.observaciones     || '',
       screenMinutes:     existing.screenMinutes     || 0,
+      rubricaPath:       existing.rubricaPath       || null,
+      rubricaName:       existing.rubricaName       || null,
     } : emptyForm)
+    setUploadError(null)
   }, [subjectId, weekStart, plans, userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const navWeek = (dir) => setWeekStart(getMonday(addWeeks(parseISO(weekStart), dir)))
   const setField = (f, v) => setForm(p => ({ ...p, [f]: v }))
 
   const handleSave = async () => {
-    if (!subjectId || screenOver) return
+    if (!subjectId || screenOver || missingRubric || uploading) return
     const ok = await onSave({ ...form, screenMinutes: showScreenTime ? form.screenMinutes : 0, subjectId, grade, weekStart })
     refreshScreenUsage()
     if (ok !== true) { setSaveError(true); setTimeout(() => setSaveError(false), 4000); return }
@@ -261,30 +300,27 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
     setTimeout(() => setSaved(false), 2500)
   }
 
-  const exportSemana = () => {
+  // Descargas (solo coordinación):
+  // 1) esta materia, desde la semana actual hasta 15 días adelante
+  // 2) consolidado del trimestre actual: todas las materias del grado
+  const canDownload = CAN_DOWNLOAD.includes(role)
+  const rangeFrom   = getMonday(new Date())
+  const rangeTo     = format(addDays(new Date(), 15), 'yyyy-MM-dd')
+  const exportProximos = () => {
     const subLabel = subjects.find(s => s.id === subjectId)?.label || subjectId
     exportToPDF(
-      plans.filter(p => isMine(p) && p.subjectId === subjectId && p.weekStart === weekStart),
+      plans.filter(p => p.subjectId === subjectId && p.weekStart >= rangeFrom && p.weekStart <= rangeTo),
       subLabel + ' · ' + gradeLabel(grade),
-      'Semana del ' + weekLabel(weekStart),
-      subjects, false, schoolName
+      'Semana actual y próximos 15 días · ' + weekLabel(rangeFrom).split(' – ')[0] + ' – ' + format(parseISO(rangeTo), "d MMM yyyy", { locale: es }),
+      subjects, false, schoolName, weekTitleFor
     )
   }
-  const exportMateria = () => {
-    const subLabel = subjects.find(s => s.id === subjectId)?.label || subjectId
+  const exportTrimestre = () => {
     exportToPDF(
-      plans.filter(p => isMine(p) && p.subjectId === subjectId && p.grade === grade),
-      subLabel + ' · ' + gradeLabel(grade),
-      'Todas las semanas del período',
-      subjects, false, schoolName
-    )
-  }
-  const exportGrado = () => {
-    exportToPDF(
-      plans.filter(p => p.grade === grade),
-      'Grado ' + gradeLabel(grade) + ' — Plan Semanal Integrado',
-      'Todas las materias · Todas las semanas',
-      subjects, true, schoolName
+      plans.filter(p => p.grade === grade && (!currentTerm || weekInTerm(currentTerm, p.weekStart))),
+      'Grado ' + gradeLabel(grade) + ' — Consolidado del trimestre',
+      currentTerm ? `${currentTerm.name} · todas las materias` : 'Sin trimestre definido · todas las semanas',
+      subjects, true, schoolName, weekTitleFor
     )
   }
 
@@ -345,7 +381,10 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
             </button>
             <span className={`px-3 py-2 rounded-xl text-sm font-semibold border min-w-[170px] text-center ${
               isCurrentWeek ? 'bg-green-50 border-green-200 text-green-700' : 'bg-slate-50 border-slate-200 text-slate-600'
-            }`}>{weekLabel(weekStart)}</span>
+            }`}>
+              {weekNumber && <span className="block text-[10px] font-bold uppercase tracking-wider opacity-70">Semana {weekNumber} · {weekTerm.name}</span>}
+              {weekLabel(weekStart)}
+            </span>
             <button onClick={() => navWeek(1)} className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50">
               <ChevronRight size={14} className="text-slate-500" />
             </button>
@@ -360,7 +399,8 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
 
         {/* Actions */}
         <div className="flex gap-2 ml-auto">
-          {/* Export dropdown */}
+          {/* Export dropdown (solo coordinación) */}
+          {canDownload && (
           <div className="relative">
             <button onClick={() => setShowExport(v => !v)}
               className="flex items-center gap-1.5 px-3 py-2.5 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 text-sm font-medium">
@@ -369,27 +409,23 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
             {showExport && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setShowExport(false)} />
-                <div className="absolute right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-20 min-w-[260px] py-1">
-                  <button onClick={() => { exportSemana(); setShowExport(false) }}
+                <div className="absolute right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-20 min-w-[280px] py-1">
+                  <button onClick={() => { exportProximos(); setShowExport(false) }}
                     className="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 transition-colors">
-                    <p className="font-semibold text-slate-700">Esta materia · Esta semana</p>
-                    <p className="text-xs text-slate-400">{currentSubject?.label} · {weekLabel(weekStart)}</p>
+                    <p className="font-semibold text-slate-700">Esta materia · Próximos 15 días</p>
+                    <p className="text-xs text-slate-400">{currentSubject?.label} · desde la semana actual</p>
                   </button>
-                  <button onClick={() => { exportMateria(); setShowExport(false) }}
+                  <button onClick={() => { exportTrimestre(); setShowExport(false) }}
                     className="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 transition-colors border-t border-slate-50">
-                    <p className="font-semibold text-slate-700">Esta materia · Todas las semanas</p>
-                    <p className="text-xs text-slate-400">{currentSubject?.label} · {gradeLabel(grade)}</p>
-                  </button>
-                  <button onClick={() => { exportGrado(); setShowExport(false) }}
-                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 transition-colors border-t border-slate-50">
-                    <p className="font-semibold text-slate-700">Todas las materias · Grado {gradeLabel(grade)}</p>
-                    <p className="text-xs text-slate-400">Agrupado por materia · todas las semanas</p>
+                    <p className="font-semibold text-slate-700">Consolidado del trimestre · Grado {gradeLabel(grade)}</p>
+                    <p className="text-xs text-slate-400">{currentTerm ? `${currentTerm.name} · todas las materias` : 'Aún no hay trimestre definido: incluye todas las semanas'}</p>
                   </button>
                 </div>
               </>
             )}
           </div>
-          <button onClick={handleSave} disabled={!subjectId || screenOver}
+          )}
+          <button onClick={handleSave} disabled={!subjectId || screenOver || missingRubric || uploading}
             className={`flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-sm font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
               saved ? 'bg-emerald-600 text-white' : saveError ? 'bg-red-600 text-white' : 'bg-green-700 text-white hover:bg-green-800'
             }`}>
@@ -460,7 +496,7 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="bg-gradient-to-r from-green-800 to-green-700 px-6 py-4">
             <p className="text-white font-bold text-base">{currentSubject?.label} · {gradeLabel(grade)}</p>
-            <p className="text-green-200 text-sm">{weekLabel(weekStart)}{isCurrentWeek ? ' · Semana actual' : ''}</p>
+            <p className="text-green-200 text-sm">{weekNumber ? `Semana ${weekNumber} · ` : ''}{weekLabel(weekStart)}{isCurrentWeek ? ' · Semana actual' : ''}</p>
           </div>
           <div className="p-6 space-y-5">
             <Field label="Actividades semanales" required hint="Descripción de las actividades de la semana">
@@ -495,6 +531,11 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
                 </div>
               </Field>
             </div>
+            {isSumativa && (
+              <RubricField name={form.rubricaName} path={form.rubricaPath} uploading={uploading} error={uploadError}
+                onFile={handleRubricFile} onOpen={openRubric}
+                onRemove={() => setForm(p => ({ ...p, rubricaPath: null, rubricaName: null }))} />
+            )}
             {showScreenTime && (
               <ScreenTimeField
                 minutes={form.screenMinutes}
@@ -530,7 +571,10 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
                 placeholder="Notas libres: incidencias, ajustes de última hora, seguimiento..." className={ta} rows={3} />
             </Field>
             <div className="flex justify-end pt-2 border-t border-slate-100">
-              <button onClick={handleSave} disabled={screenOver} className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+              {missingRubric && (
+                <p className="mr-auto self-center text-xs font-semibold text-red-600">Sube la rúbrica para guardar una actividad sumativa</p>
+              )}
+              <button onClick={handleSave} disabled={screenOver || missingRubric || uploading} className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                 saved ? 'bg-emerald-600 text-white' : saveError ? 'bg-red-600 text-white' : 'bg-green-700 text-white hover:bg-green-800'
               }`}>
                 {saved ? <><CheckCircle size={15} /> Guardado correctamente</> : saveError ? 'No se pudo guardar — intenta de nuevo' : <><Save size={15} /> Guardar plan semanal</>}
@@ -559,6 +603,35 @@ export default function LessonPlan({ plans, subjects, onSave, schools = [], user
 }
 
 const ta = "w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-green-600 focus:border-transparent resize-none leading-relaxed"
+
+// Rúbrica obligatoria para evaluación sumativa: se sube a Storage al elegir el archivo
+function RubricField({ name, path, uploading, error, onFile, onOpen, onRemove }) {
+  return (
+    <div className={`rounded-xl border-2 p-4 ${path ? 'border-green-200 bg-green-50/50' : 'border-red-200 bg-red-50/50'}`}>
+      <div className="flex items-baseline gap-2 mb-2">
+        <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Rúbrica<span className="text-red-400 ml-0.5">*</span></label>
+        <span className="text-xs text-slate-400">Obligatoria para actividades sumativas · PDF, Word o imagen (máx. 10 MB)</span>
+      </div>
+      {path ? (
+        <div className="flex items-center gap-2">
+          <FileText size={16} className="text-green-700 shrink-0" />
+          <button type="button" onClick={() => onOpen(path)} className="text-sm font-semibold text-green-800 underline truncate text-left">{name || 'Rúbrica'}</button>
+          <label className="ml-auto text-xs font-semibold text-slate-500 hover:text-slate-700 cursor-pointer">
+            Cambiar
+            <input type="file" accept={RUBRIC_ACCEPT} className="hidden" onChange={e => { onFile(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          <button type="button" onClick={onRemove} title="Quitar" className="p-1 text-slate-400 hover:text-red-500"><X size={14} /></button>
+        </div>
+      ) : (
+        <label className={`flex items-center justify-center gap-2 py-3 rounded-lg border border-dashed border-red-300 bg-white text-sm font-semibold cursor-pointer ${uploading ? 'text-slate-400' : 'text-red-700 hover:bg-red-50'}`}>
+          <Paperclip size={14} /> {uploading ? 'Subiendo…' : 'Subir rúbrica'}
+          <input type="file" accept={RUBRIC_ACCEPT} className="hidden" disabled={uploading} onChange={e => { onFile(e.target.files?.[0]); e.target.value = '' }} />
+        </label>
+      )}
+      {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
+    </div>
+  )
+}
 
 function Field({ label, required, hint, children }) {
   return (

@@ -47,6 +47,15 @@ export const CATEGORY_STYLES = {
     light: 'bg-pink-50',
     accent: '#ec4899',
   },
+  cumpleanos: {
+    label: 'Cumpleaños',
+    bg: 'bg-orange-100',
+    text: 'text-orange-700',
+    dot: 'bg-orange-500',
+    light: 'bg-orange-50',
+    accent: '#f97316',
+    auto: true,   // se genera solo (no se elige al crear eventos)
+  },
   horario: {
     label: 'Actividad',
     bg: 'bg-teal-100',

@@ -27,7 +27,10 @@ const isPending = (u) => !u.school_id
 const initial   = (u) => (u.full_name || u.email || '?').trim().charAt(0).toUpperCase()
 const fmtDate   = (iso) => { try { return format(parseISO(iso), "d MMM yyyy", { locale: es }) } catch { return '—' } }
 
-export default function UsersAdmin({ onListUsers, onSaveUser, subjects, schools, schoolId, schoolSlug, isSuperAdmin, currentUserId }) {
+const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+export default function UsersAdmin({ onListUsers, onSaveUser, onSetBirthday, subjects, schools, schoolId, schoolSlug, isSuperAdmin, currentUserId }) {
   const [users,   setUsers]   = useState([])
   const [loading, setLoading] = useState(true)
   const [loadErr, setLoadErr] = useState(null)
@@ -67,9 +70,13 @@ export default function UsersAdmin({ onListUsers, onSaveUser, subjects, schools,
 
   const canEdit = (u) => isSuperAdmin || (u.id !== currentUserId && u.role !== 'super_admin')
 
-  const handleSave = async (payload) => {
+  const handleSave = async ({ birthday, birthdayChanged, ...payload }) => {
     const res = await onSaveUser(payload)
     if (res !== true) return res
+    if (birthdayChanged && onSetBirthday) {
+      const b = await onSetBirthday(payload.id, birthday)
+      if (b !== true) return b
+    }
     setEditing(null)
     setFlash(payload.active ? 'Usuario guardado' : 'Usuario guardado (cuenta inactiva)')
     setTimeout(() => setFlash(null), 3000)
@@ -230,6 +237,8 @@ function UserEditor({ user, subjects, schools, schoolId, schoolSlug, isSuperAdmi
   // Pendiente → se asigna a la escuela activa y se activa por defecto
   const [userSchool, setUserSchool] = useState(user.school_id ?? schoolId ?? '')
   const [active,     setActive]     = useState(pending ? true : !!user.active)
+  const [bMonth,     setBMonth]     = useState(user.birthday ? String(Number(user.birthday.slice(5, 7))) : '')
+  const [bDay,       setBDay]       = useState(user.birthday ? String(Number(user.birthday.slice(8, 10))) : '')
   const [selected,   setSelected]   = useState(() => new Set(user.subjectIds.filter(id => ownIds.has(id))))
   const [saving,     setSaving]     = useState(false)
   const [error,      setError]      = useState(null)
@@ -257,6 +266,9 @@ function UserEditor({ user, subjects, schools, schoolId, schoolSlug, isSuperAdmi
 
   const submit = async () => {
     if (!userSchool && active) { setError('Asigna una escuela antes de activar la cuenta'); return }
+    if (!!bMonth !== !!bDay) { setError('Elige el día y el mes del cumpleaños (o deja ambos vacíos)'); return }
+    if (bMonth && bDay && Number(bDay) > DAYS_IN_MONTH[Number(bMonth) - 1]) { setError('Ese día no existe en el mes elegido'); return }
+    const birthday = bMonth && bDay ? `2000-${bMonth.padStart(2, '0')}-${bDay.padStart(2, '0')}` : null
     setSaving(true)
     setError(null)
     const res = await onSave({
@@ -266,6 +278,8 @@ function UserEditor({ user, subjects, schools, schoolId, schoolSlug, isSuperAdmi
       schoolId: userSchool || null,
       active,
       subjectIds: [...selected],
+      birthday,
+      birthdayChanged: birthday !== (user.birthday ?? null),
     })
     setSaving(false)
     if (res !== true) setError(res)
@@ -273,7 +287,7 @@ function UserEditor({ user, subjects, schools, schoolId, schoolSlug, isSuperAdmi
 
   return (
     <div className="px-5 pb-5 pt-2 bg-slate-50 border-t border-slate-100 space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className="block">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Nombre</span>
           <input value={fullName} onChange={e => setFullName(e.target.value)} disabled={!owns} className={`${inp} mt-1 bg-white disabled:bg-slate-100`} />
@@ -297,6 +311,19 @@ function UserEditor({ user, subjects, schools, schoolId, schoolSlug, isSuperAdmi
             <p className="mt-1 px-3 py-2 text-sm text-slate-600">{schools.find(s => s.id === userSchool)?.name ?? '—'}</p>
           )}
         </label>
+        <div className="block">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cumpleaños</span>
+          <div className="mt-1 flex gap-2">
+            <select value={bDay} onChange={e => setBDay(e.target.value)} className={`${inp} bg-white w-20`} aria-label="Día">
+              <option value="">Día</option>
+              {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}
+            </select>
+            <select value={bMonth} onChange={e => setBMonth(e.target.value)} className={`${inp} bg-white flex-1`} aria-label="Mes">
+              <option value="">Mes</option>
+              {MONTHS.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
+            </select>
+          </div>
+        </div>
         <div className="block">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Estado</span>
           <label className="mt-1 flex items-center gap-2 px-3 py-2 text-sm text-slate-700 cursor-pointer">
