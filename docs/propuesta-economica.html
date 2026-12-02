@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Propuesta de Servicios: CSM Hub Docente</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+      font-size: 11pt;
+      color: #1a1a1a;
+      background: #f5f5f5;
+    }
+
+    .page {
+      max-width: 760px;
+      margin: 40px auto;
+      background: white;
+      box-shadow: 0 2px 16px rgba(0,0,0,0.10);
+    }
+
+    /* ── Header ─────────────────────────────────────────── */
+    .header {
+      background: #14532d;
+      padding: 32px 48px 28px;
+      color: white;
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .header-brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .header-brand .app-name {
+      font-size: 20pt;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: white;
+    }
+    .header-brand .app-sub {
+      font-size: 10pt;
+      color: #bbf7d0;
+      font-weight: 400;
+    }
+    .header-meta {
+      text-align: right;
+      font-size: 9.5pt;
+      color: #bbf7d0;
+      line-height: 1.6;
+    }
+    .header-divider {
+      border: none;
+      border-top: 1px solid #166534;
+      margin: 20px 0 16px;
+    }
+    .header-doc-title {
+      font-size: 13pt;
+      font-weight: 600;
+      color: #dcfce7;
+      letter-spacing: 0.2px;
+    }
+
+    /* ── Body ────────────────────────────────────────────── */
+    .body {
+      padding: 36px 48px 48px;
+    }
+
+    .recipient {
+      margin-bottom: 28px;
+      line-height: 1.7;
+      font-size: 10.5pt;
+      color: #374151;
+    }
+    .recipient strong {
+      color: #14532d;
+      font-weight: 600;
+    }
+
+    .intro {
+      margin-bottom: 32px;
+      line-height: 1.75;
+      font-size: 10.5pt;
+      color: #374151;
+      text-align: justify;
+    }
+
+    /* ── Sections ───────────────────────────────────────── */
+    .section {
+      margin-bottom: 32px;
+    }
+
+    .section-title {
+      font-size: 11.5pt;
+      font-weight: 700;
+      color: #14532d;
+      border-left: 4px solid #16a34a;
+      padding-left: 10px;
+      margin-bottom: 14px;
+      letter-spacing: 0.1px;
+    }
+
+    .section-body {
+      font-size: 10.5pt;
+      color: #374151;
+      line-height: 1.75;
+      text-align: justify;
+    }
+
+    /* ── Tables ─────────────────────────────────────────── */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+      margin-top: 8px;
+    }
+    thead tr {
+      background: #14532d;
+      color: white;
+    }
+    thead th {
+      padding: 9px 14px;
+      text-align: left;
+      font-weight: 600;
+      font-size: 9.5pt;
+    }
+    tbody tr:nth-child(even) { background: #f0fdf4; }
+    tbody tr:nth-child(odd)  { background: white; }
+    tbody td {
+      padding: 8px 14px;
+      border-bottom: 1px solid #e5e7eb;
+      vertical-align: top;
+    }
+    tbody td:first-child { font-weight: 500; color: #15803d; }
+
+    /* ── Highlight box ──────────────────────────────────── */
+    .highlight-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-left: 4px solid #16a34a;
+      border-radius: 6px;
+      padding: 16px 20px;
+      margin: 16px 0;
+      font-size: 10.5pt;
+      color: #14532d;
+      line-height: 1.7;
+      text-align: justify;
+    }
+    .highlight-box strong { font-weight: 700; }
+
+    /* ── Summary table ──────────────────────────────────── */
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 10.5pt;
+    }
+    .summary-table td {
+      padding: 10px 16px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .summary-table td:last-child {
+      text-align: right;
+      font-weight: 600;
+      color: #14532d;
+    }
+    .summary-table .total-row {
+      background: #14532d;
+      color: white;
+    }
+    .summary-table .total-row td {
+      border-bottom: none;
+      font-weight: 700;
+      font-size: 11pt;
+    }
+    .summary-table .total-row td:last-child {
+      color: #dcfce7;
+    }
+    .summary-table .total-row td:first-child {
+      color: white;
+    }
+    .summary-table .sub-row td {
+      padding: 6px 24px;
+      font-size: 9.5pt;
+      color: #6b7280;
+      border-bottom: 1px solid #f3f4f6;
+    }
+    .summary-table .sub-row td:last-child {
+      font-weight: 500;
+      color: #374151;
+    }
+
+    /* ── Conditions list ───────────────────────────────── */
+    ul.conditions {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    ul.conditions li {
+      padding: 7px 0 7px 20px;
+      border-bottom: 1px solid #f3f4f6;
+      position: relative;
+      font-size: 10.5pt;
+      color: #374151;
+      line-height: 1.6;
+      text-align: justify;
+    }
+    ul.conditions li::before {
+      content: '✓';
+      position: absolute;
+      left: 0;
+      color: #16a34a;
+      font-weight: 700;
+    }
+    ul.conditions li strong {
+      color: #14532d;
+    }
+
+    /* ── SLA table ──────────────────────────────────────── */
+    .sla-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .sla-card {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 6px;
+      padding: 12px 14px;
+      text-align: center;
+    }
+    .sla-card .sla-time {
+      font-size: 15pt;
+      font-weight: 700;
+      color: #14532d;
+    }
+    .sla-card .sla-label {
+      font-size: 8.5pt;
+      color: #6b7280;
+      margin-top: 2px;
+    }
+    .sla-card .sla-type {
+      font-size: 9pt;
+      color: #374151;
+      font-weight: 500;
+      margin-top: 4px;
+    }
+
+    /* ── Footer ─────────────────────────────────────────── */
+    .footer {
+      background: #f9fafb;
+      border-top: 2px solid #14532d;
+      padding: 24px 48px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-size: 9.5pt;
+      color: #6b7280;
+    }
+    .footer .signature strong {
+      display: block;
+      font-size: 11pt;
+      color: #14532d;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .footer .validity {
+      text-align: right;
+      line-height: 1.6;
+    }
+
+    .note {
+      font-size: 9pt;
+      color: #9ca3af;
+      font-style: italic;
+      margin-top: 10px;
+      line-height: 1.6;
+      text-align: justify;
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ── HEADER ── -->
+  <div class="header">
+    <div class="header-top">
+      <div class="header-brand">
+        <span class="app-name">CSM Hub Docente</span>
+        <span class="app-sub">Plataforma de Gestión Docente · Colegio Santa María</span>
+      </div>
+      <div class="header-meta">
+        Bogotá, 1 de diciembre de 2026<br>
+        Ref.: Propuesta de servicios de software
+      </div>
+    </div>
+    <hr class="header-divider" />
+    <div class="header-doc-title">Propuesta Económica</div>
+  </div>
+
+  <!-- ── BODY ── -->
+  <div class="body">
+
+    <!-- Destinatario -->
+    <div class="recipient">
+      <strong>Señor Hernando Rojas Leguízamo</strong><br>
+      Rector, Colegio Santa María<br>
+      Bogotá D.C.
+    </div>
+
+    <!-- Introducción -->
+    <p class="intro">
+      Respetado rector, me permito presentar la propuesta económica para
+      <strong>CSM Hub Docente</strong>, plataforma web desarrollada a medida que centraliza
+      la gestión académica y administrativa de los docentes del Colegio Santa María,
+      diseñada desde el inicio para operar en las cuatro secciones del colegio con
+      acceso seguro vía cuentas institucionales <strong>@csm.edu.co</strong>.
+    </p>
+
+    <div class="highlight-box" style="margin-bottom:28px">
+      Una versión funcional de la plataforma, actualmente en uso en la sección de High School,
+      puede consultarse en:<br><br>
+      <a href="https://csm-hub-high.vercel.app" target="_blank" rel="noopener noreferrer" style="color:#14532d; font-weight:700; font-size:11pt;">
+        https://csm-hub-high.vercel.app
+      </a><br>
+      <span style="font-size:9.5pt; color:#6b7280; margin-top:4px; display:block;">
+        Esta versión corresponde al estado actual del desarrollo. La plataforma final incluirá
+        las cuatro secciones, autenticación con cuentas institucionales y todas las
+        funcionalidades descritas en esta propuesta.
+      </span>
+    </div>
+
+    <!-- 1. Alcance -->
+    <div class="section">
+      <div class="section-title">1. Alcance de la plataforma</div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30%">Módulo</th>
+            <th>Descripción</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Dashboard y calendario</td>
+            <td>Vista semanal/mensual de eventos institucionales, cumpleaños y actividades por sección</td>
+          </tr>
+          <tr>
+            <td>Plan semanal</td>
+            <td>Reemplaza el Excel compartido; formulario por materia y grado con exportación a PDF</td>
+          </tr>
+          <tr>
+            <td>Horario docente</td>
+            <td>Vista personalizada del horario de cada docente con eventos de coordinación integrados</td>
+          </tr>
+          <tr>
+            <td>Reemplazos</td>
+            <td>Solicitud y gestión de reemplazos con notificación automática a docentes disponibles</td>
+          </tr>
+          <tr>
+            <td>Vigilancias del día</td>
+            <td>Carga del Excel institucional; muestra quién vigila descansos, almuerzo y carros/rutas</td>
+          </tr>
+          <tr>
+            <td>College Counseling</td>
+            <td>Registro y seguimiento de citas de orientación profesional por estudiante</td>
+          </tr>
+          <tr>
+            <td>Constructor de horarios</td>
+            <td>Herramienta para armar y publicar los horarios de cada sección a inicio del año académico; los docentes ven su horario actualizado automáticamente en la plataforma</td>
+          </tr>
+          <tr>
+            <td>Administración</td>
+            <td>Gestión de usuarios, materias, eventos, horarios y configuración por sección</td>
+          </tr>
+          <tr>
+            <td>Multi-sección</td>
+            <td>Early Childhood, Primary, Middle School y High School en una sola plataforma</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="highlight-box" style="margin-top:14px">
+        <strong>Autenticación:</strong> Los docentes ingresan con su cuenta institucional de Google
+        (<strong>@csm.edu.co</strong>) (sin contraseñas adicionales ni proceso de registro).<br>
+        <strong>Seguridad:</strong> Cada docente accede únicamente a sus propios datos;
+        coordinadores y directivos ven los datos de su sección.
+      </div>
+    </div>
+
+    <!-- 2. Propuesta económica -->
+    <div class="section">
+      <div class="section-title">2. Propuesta económica</div>
+
+      <div class="section-body" style="margin-bottom:16px">
+        <strong style="color:#14532d">2.1 Desarrollo: pago único</strong><br><br>
+        Incluye el desarrollo, configuración, pruebas y puesta en marcha de la plataforma completa
+        para las cuatro secciones del colegio. El valor neto estimado es de
+        <strong>$12.500.000 COP</strong>, libres de retenciones tributarias aplicables en
+        Bogotá D.C. No aplica IVA por tratarse de persona natural No Responsable de IVA.
+      </div>
+
+      <div class="highlight-box">
+        Para cubrir las retenciones de ley vigentes sobre licenciamiento y desarrollo de software
+        (Retención en la Fuente a título de renta: 3,5 % · ReteICA Bogotá: 9,66 por mil),
+        el <strong>valor bruto total a facturar es de $13.084.347 COP</strong>, sobre el cual
+        se aplican retenciones totales de $584.347 COP, para un valor neto final de
+        <strong>$12.500.000 COP</strong>. Este monto se divide en dos pagos iguales:
+      </div>
+
+      <table style="margin-top:12px">
+        <thead>
+          <tr>
+            <th>Pago</th>
+            <th>Valor bruto a facturar</th>
+            <th>Retenciones (Renta 3,5 % + ICA 0,966 %)</th>
+            <th>Valor neto a desembolsar</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Pago 1 — Suscripción del contrato (50 %)</td>
+            <td>$6.542.173 COP</td>
+            <td>$292.173 COP</td>
+            <td><strong>$6.250.000 COP</strong></td>
+          </tr>
+          <tr>
+            <td>Pago 2 — Entrega y puesta en marcha (50 %)</td>
+            <td>$6.542.174 COP</td>
+            <td>$292.174 COP</td>
+            <td><strong>$6.250.000 COP</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin-top:8px">
+        En caso de existir variaciones en las tarifas de retención aplicadas por la institución
+        al momento del pago, el valor bruto de la cuenta de cobro o factura se ajustará para
+        garantizar el desembolso neto de $6.250.000 COP por cuota.
+      </p>
+
+      <div class="section-body" style="margin-top:20px; margin-bottom:12px">
+        <strong style="color:#14532d">2.2 Administración y mantenimiento: $1.000.000 COP/mes</strong><br><br>
+        Contrato anual (12 meses), renovable. Los costos de infraestructura (base de datos,
+        hosting, dominio) corren directamente por cuenta del colegio; la mensualidad cubre
+        exclusivamente la administración, el mantenimiento y el soporte de la plataforma.
+        Este valor podrá gestionarse bajo la figura de encargo u otra modalidad de pago que
+        el colegio ya tenga establecida para labores adicionales, según lo determine el área
+        administrativa o contable de la institución.
+      </div>
+
+      <div class="highlight-box" style="margin-bottom:14px">
+        <strong>Infraestructura a cargo del colegio (referencia de costos):</strong><br>
+        Base de datos Supabase Pro (aprox. $100.000/mes) · Hosting Vercel Pro (aprox. $85.000/mes)
+        · Dominio personalizado (si aplica, aprox. $50.000/año).<br>
+        <span style="font-size:9.5pt;color:#166534">El colegio contrata estos servicios directamente y los gestiona con soporte del desarrollador.</span>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>Concepto incluido en la mensualidad</th><th>Detalle</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Administración continua</td>
+            <td>Actualización de horarios, calendarios, cuentas de docentes y copias de seguridad</td>
+          </tr>
+          <tr>
+            <td>Mantenimiento</td>
+            <td>Corrección de errores, parches de seguridad y actualizaciones de compatibilidad</td>
+          </tr>
+          <tr>
+            <td>Nuevas funcionalidades</td>
+            <td>Mejoras y funcionalidades nuevas incluidas dentro de la mensualidad, según priorización acordada con el colegio</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 3. Resumen económico -->
+    <div class="section">
+      <div class="section-title">3. Resumen económico: Año 1</div>
+      <table class="summary-table">
+        <tr>
+          <td>Desarrollo — valor bruto a facturar</td>
+          <td>$13.084.347 COP</td>
+        </tr>
+        <tr class="sub-row">
+          <td>· Retenciones totales (Renta 3,5 % + ICA 0,966 %)</td>
+          <td>− $584.347 COP</td>
+        </tr>
+        <tr class="sub-row">
+          <td>· Valor neto a recibir</td>
+          <td>$12.500.000 COP</td>
+        </tr>
+        <tr>
+          <td>Administración y mantenimiento (12 meses)</td>
+          <td>$12.000.000 COP</td>
+        </tr>
+        <tr class="total-row">
+          <td>Inversión total año 1 (sin infraestructura)</td>
+          <td>$24.500.000 COP</td>
+        </tr>
+      </table>
+      <p class="note" style="margin-top:10px">
+        Infraestructura (base de datos, hosting, dominio) no incluida; corre directamente por cuenta
+        del colegio. Referencia: aprox. $2.220.000 COP/año adicionales según servicios contratados.
+      </p>
+
+      <div class="highlight-box" style="margin-top:16px">
+        <strong>A partir del segundo año:</strong> El pago de desarrollo es único y no se repite.
+        La relación continúa únicamente a través de la mensualidad de administración
+        (<strong>$1.000.000 COP/mes</strong>, $12.000.000 COP/año) como encargo de
+        administración, mantenimiento y desarrollo continuo de la plataforma.
+      </div>
+    </div>
+
+    <!-- 4. Condiciones -->
+    <div class="section">
+      <div class="section-title">4. Condiciones generales</div>
+      <ul class="conditions">
+        <li>
+          <strong>Titularidad del software:</strong> El software ha sido desarrollado de manera
+          independiente por el desarrollador, quien conserva los derechos patrimoniales de autor
+          sobre el código fuente, la arquitectura, las funcionalidades y la documentación técnica,
+          tanto en su versión inicial como en las actualizaciones realizadas durante la vigencia
+          del contrato. Esta claridad beneficia a ambas partes: le da al colegio certeza sobre
+          quién responde por el software, y al desarrollador la posibilidad de seguir mejorándolo
+          en beneficio de la institución.
+        </li>
+        <li>
+          <strong>Desarrollo independiente:</strong> Aunque el desarrollador forma parte del
+          cuerpo docente del colegio, la plataforma ha sido construida fuera del horario laboral
+          y con recursos propios, por lo que las partes reconocen su carácter independiente.
+          Este punto se regulará expresamente en el contrato para darle seguridad jurídica
+          a la institución y al desarrollador por igual.
+        </li>
+        <li>
+          <strong>Uso institucional pleno:</strong> El Colegio Santa María tendrá acceso completo
+          a la plataforma para todas sus actividades académicas, administrativas e institucionales,
+          incluyendo su uso por parte de directivos y docentes.
+          La licencia está diseñada para acompañar la misión del colegio sin restricciones en
+          su operación cotidiana.
+        </li>
+        <li>
+          <strong>Continuidad garantizada:</strong> Si en algún momento la relación contractual
+          llegase a finalizar, previa notificación de cualquiera de las partes con la antelación
+          acordada en el contrato, el colegio recibirá una
+          copia del código fuente y la documentación técnica necesaria para continuar operando
+          la plataforma de forma autónoma, con la libertad de contratar otros desarrolladores
+          para mantenerla o ampliarla. El colegio no quedará atado al desarrollador para
+          garantizar el funcionamiento de su herramienta.
+        </li>
+        <li>
+          <strong>Expansión a otras instituciones:</strong> El desarrollador podrá, de presentarse
+          la oportunidad, ofrecer la plataforma a otras instituciones educativas. Esto no
+          compromete en ningún caso la información, los datos ni el contenido del Colegio Santa
+          María, y es una condición que ambas partes reconocen desde el inicio como parte del
+          acuerdo.
+        </li>
+        <li>
+          <strong>Adaptaciones y desarrollos futuros:</strong> El colegio podrá contratar otros
+          desarrolladores para incorporar nuevas funcionalidades a la plataforma. Esos desarrollos
+          serán de su libre disposición y no dependerán de la autorización del desarrollador
+          original, siempre dentro del uso institucional.
+        </li>
+        <li>
+          <strong>Datos e información institucional:</strong> El colegio conserva en todo momento
+          el control sobre su información y la de su comunidad educativa. El desarrollador
+          tratará los datos personales únicamente para los fines del servicio, en cumplimiento
+          de la Ley 1581 de 2012 y el Decreto 1377 de 2013, y al finalizar el contrato el colegio recibirá una exportación
+          completa de toda su información en un formato utilizable.
+        </li>
+        <li>
+          <strong>Propiedad de los datos:</strong> El colegio es dueño total de sus datos.
+          Al terminar el contrato se entrega exportación completa en formato estándar (CSV / JSON).
+        </li>
+        <li>
+          <strong>Uso permitido:</strong> Plataforma de uso exclusivo del Colegio Santa María.
+          No puede ser cedida, sublicenciada ni compartida con terceros sin autorización previa del desarrollador.
+        </li>
+        <li>
+          <strong>Capacitación incluida:</strong> Una sesión para administradores de sección
+          y una sesión de onboarding para docentes.
+        </li>
+        <li>
+          <strong>Confidencialidad:</strong> Cumplimiento de la Ley 1581 de 2012 y el
+          Decreto 1377 de 2013 (protección de datos personales, Colombia).
+        </li>
+        <li>
+          <strong>Vigencia de la propuesta:</strong> 30 días calendario a partir de la fecha de emisión.
+        </li>
+      </ul>
+      <p class="note" style="margin-top:12px">
+        Las condiciones de propiedad intelectual, licencia de uso y continuidad operativa serán
+        desarrolladas y reguladas detalladamente en el contrato de prestación de servicios y
+        licencia de uso de software que suscriban las partes.
+      </p>
+    </div>
+
+    <!-- 5. Tiempos de respuesta -->
+    <div class="section">
+      <div class="section-title">5. Tiempos de respuesta</div>
+      <div class="section-body" style="margin-bottom:12px">
+        Dado que el cargo principal del desarrollador es docente en la institución, los tiempos
+        de atención se cuentan <strong>fuera de la jornada escolar</strong> (antes de las 7:30 a.m.,
+        después de las 3:30 p.m. o fines de semana).
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30%">Situación</th>
+            <th style="width:35%">Qué se garantiza</th>
+            <th>Tiempo máximo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Plataforma fuera de servicio o inaccesible</td>
+            <td>Primera respuesta con diagnóstico y estimado de solución</td>
+            <td>4 horas (fuera de jornada docente)</td>
+          </tr>
+          <tr>
+            <td>Plataforma fuera de servicio o inaccesible</td>
+            <td>Solución definitiva o alternativa funcional</td>
+            <td>24 horas hábiles</td>
+          </tr>
+          <tr>
+            <td>Error menor o comportamiento inesperado</td>
+            <td>Corrección del problema</td>
+            <td>72 horas hábiles</td>
+          </tr>
+          <tr>
+            <td>Solicitud de ajuste o mejora</td>
+            <td>Confirmación de recibo y estimado de tiempo de desarrollo</td>
+            <td>5 días hábiles</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 6. Desarrollo futuro -->
+    <div class="section">
+      <div class="section-title">6. Posibilidades de desarrollo futuro</div>
+      <div class="section-body" style="margin-bottom:14px">
+        Las siguientes funcionalidades representan una hoja de ruta posible a mediano plazo,
+        desarrollables dentro de la mensualidad vigente sin costo adicional, según disponibilidad
+        y priorización acordada con el colegio.
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:35%">Funcionalidad</th>
+            <th>Descripción</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Hojas de trabajo por ausencia</td>
+            <td>Generación y seguimiento de hojas de trabajo para estudiantes ausentes; registro del docente responsable y estado de entrega</td>
+          </tr>
+          <tr>
+            <td>Comunicados internos</td>
+            <td>Envío de notificaciones o avisos entre docentes y coordinación desde la plataforma</td>
+          </tr>
+          <tr>
+            <td>Reportes académicos</td>
+            <td>Informes de desempeño por docente, materia o grado para uso de coordinación y rectoría</td>
+          </tr>
+          <tr>
+            <td>App móvil</td>
+            <td>Versión nativa para iOS y Android para acceso desde el celular sin depender del navegador</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin-top:10px">
+        Esta lista no es exhaustiva. El colegio puede proponer nuevas funcionalidades;
+        el desarrollador evaluará su viabilidad e inclusión dentro del ciclo mensual de trabajo.
+      </p>
+
+      <div class="section-body" style="margin-top:24px; margin-bottom:12px">
+        <strong style="color:#14532d">Proyecto especial: Gestión de notas (negociación independiente)</strong>
+      </div>
+      <div class="highlight-box">
+        Si bien se presentó una versión preliminar de este módulo ante el consejo directivo,
+        el desarrollo completo de un sistema de registro de notas (como alternativa a Phidias)
+        <strong>no se incluye en esta propuesta</strong>. El manejo de datos académicos sensibles
+        de estudiantes menores de edad y sus familias implica obligaciones legales específicas
+        bajo la Ley 1581 de 2012 que el desarrollador no está en posición de asumir de forma
+        unilateral. De existir voluntad institucional de avanzar en este módulo, deberá realizarse
+        como un trabajo conjunto con el área legal del colegio, con alcance, responsabilidades
+        y valor definidos en una negociación independiente.
+      </div>
+    </div>
+
+  </div><!-- /body -->
+
+  <!-- ── FOOTER ── -->
+  <div class="footer">
+    <div class="signature">
+      <strong>Juan Sebastián Beltrán</strong>
+      Desarrollador de software<br>
+      juansbeltran1997@gmail.com
+    </div>
+    <div class="validity">
+      Bogotá, 1 de diciembre de 2026<br>
+      Propuesta válida por 30 días
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
